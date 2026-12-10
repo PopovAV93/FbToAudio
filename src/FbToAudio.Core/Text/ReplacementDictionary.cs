@@ -47,7 +47,19 @@ public sealed class ReplacementDictionary
     public string Apply(string text)
     {
         foreach (var (pattern, replacement) in _entries)
-            text = pattern.Replace(text, replacement.Replace("$", "$$"));
+        {
+            var source = text;
+            text = pattern.Replace(source, m => EndsSentence(m, source) ? replacement + "." : replacement);
+        }
         return text;
+    }
+
+    /// <summary>An abbreviation like "и т.д." at the end of a sentence also carries its final period.</summary>
+    private static bool EndsSentence(Match match, string text)
+    {
+        if (!match.Value.EndsWith('.'))
+            return false;
+        var rest = text.AsSpan(match.Index + match.Length).TrimStart();
+        return rest.IsEmpty || char.IsUpper(rest[0]) || rest[0] is '—' or '«';
     }
 }

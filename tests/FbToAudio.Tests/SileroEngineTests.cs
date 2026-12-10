@@ -96,6 +96,35 @@ public class SileroEngineTests : IAsyncLifetime
         Assert.Equal(480 * 2, ReadWavHeader(wav).Samples);
     }
 
+    [SkippableFact]
+    public async Task Converts_fb2_into_numbered_wav_files_per_chapter()
+    {
+        Skip.IfNot(PythonWithTorch.Value, $"{Python} with torch is not available");
+        var fb2 = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+              <description><title-info><book-title>Космос. Today</book-title></title-info></description>
+              <body>
+                <title><p>Космос. Today</p></title>
+                <section><title><p>Глава 1</p><p>Все не то, чем кажется</p></title><p>Десантный бот дрожал.</p></section>
+                <section><title><p>Глава 2</p></title><p>В 2026 году.</p></section>
+              </body>
+            </FictionBook>
+            """;
+        var book = Core.Books.Fb2Parser.Parse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(fb2)));
+        var service = new Core.Conversion.ConversionService(
+            _engine, new SegmentBuilder(new Core.Text.TextNormalizer(Core.Text.ReplacementDictionary.Empty)));
+        var output = Path.Combine(_folder, "out");
+
+        await service.ConvertAsync(book, book.Chapters,
+            new Core.Conversion.ConversionOptions(Voice, output, Core.Conversion.AudioFormat.Wav, 96, book.Title, true), null, default);
+
+        Assert.Equal(
+            ["01_Предисловие_Космос_Today.wav", "02_Глава_1_Космос_Today.wav", "03_Глава_2_Космос_Today.wav"],
+            Directory.GetFiles(output).Select(Path.GetFileName).Order());
+        Assert.All(Directory.GetFiles(output), f => Assert.True(ReadWavHeader(f).Samples > 48000));
+    }
+
     [Fact]
     public async Task Reports_missing_model()
     {

@@ -36,6 +36,17 @@ public class TextNormalizerTests
 
         Assert.Equal("старый зам+ок и замки", normalizer.Normalize("старый замок и замки"));
     }
+
+    [Fact]
+    public void Shipped_dictionary_expands_abbreviations()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "FbToAudio.App", "dictionary.txt");
+        var normalizer = new TextNormalizer(ReplacementDictionary.LoadOrEmpty(path));
+
+        Assert.Equal(
+            "почти двести лет назад, то есть давно, и так далее. Космос. тудэй",
+            normalizer.Normalize("почти двести лет назад, т. е. давно, и т.д. Космос. Today"));
+    }
 }
 
 public class TextChunkerTests

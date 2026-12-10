@@ -1,0 +1,145 @@
+<Window x:Class="FbToAudio.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:FbToAudio.App.ViewModels"
+        Title="FB2 → аудио"
+        Width="980" Height="760" MinWidth="760" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        AllowDrop="True" Drop="OnDrop">
+  <Window.DataContext>
+    <vm:MainViewModel />
+  </Window.DataContext>
+  <Window.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+  </Window.Resources>
+
+  <Grid Margin="12">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <GroupBox Grid.Row="0" Header="Книга">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBox Text="{Binding BookPath, Mode=OneWay}" IsReadOnly="True" />
+        <Button Grid.Column="1" Margin="8,0,0,0" Content="Обзор…" Command="{Binding BrowseBookCommand}" IsEnabled="{Binding IsIdle}" />
+        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" FontWeight="SemiBold" Text="{Binding BookInfo}" />
+      </Grid>
+    </GroupBox>
+
+    <GroupBox Grid.Row="1" Header="Главы">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <DataGrid ItemsSource="{Binding Chapters}" AutoGenerateColumns="False" CanUserAddRows="False"
+                  CanUserDeleteRows="False" HeadersVisibility="Column" GridLinesVisibility="None"
+                  SelectionMode="Single" IsEnabled="{Binding IsIdle}">
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Header="" Width="32">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <CheckBox HorizontalAlignment="Center" IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="№" Binding="{Binding Number}" IsReadOnly="True" Width="40" />
+            <DataGridTextColumn Header="Заголовок" Binding="{Binding Title}" IsReadOnly="True" Width="*" />
+            <DataGridTextColumn Header="Длительность" Binding="{Binding Duration}" IsReadOnly="True" Width="100" />
+            <DataGridTextColumn Header="Файл" Binding="{Binding FileName}" IsReadOnly="True" Width="*" />
+          </DataGrid.Columns>
+        </DataGrid>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
+          <Button Content="Выбрать все" Command="{Binding SelectAllCommand}" IsEnabled="{Binding IsIdle}" />
+          <Button Content="Снять все" Margin="8,0,0,0" Command="{Binding SelectNoneCommand}" IsEnabled="{Binding IsIdle}" />
+          <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource MutedText}"
+                     Text="Длительность указана примерно, для обычной скорости" />
+        </StackPanel>
+      </Grid>
+    </GroupBox>
+
+    <GroupBox Grid.Row="2" Header="Параметры" IsEnabled="{Binding IsIdle}">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="24" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="8" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="8" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="8" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Голос" />
+        <Grid Grid.Row="0" Grid.Column="1">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <ComboBox ItemsSource="{Binding Speakers}" SelectedItem="{Binding Speaker}" />
+          <Button Grid.Column="1" Margin="8,0,0,0" Content="▶ Прослушать" Command="{Binding PreviewCommand}" />
+        </Grid>
+
+        <TextBlock Grid.Row="0" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Скорость" />
+        <ComboBox Grid.Row="0" Grid.Column="4" ItemsSource="{Binding Rates}" SelectedItem="{Binding Rate}" DisplayMemberPath="Name" />
+
+        <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Формат" />
+        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}" />
+
+        <TextBlock Grid.Row="2" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Битрейт MP3, кбит/с" />
+        <ComboBox Grid.Row="2" Grid.Column="4" ItemsSource="{Binding Bitrates}" SelectedItem="{Binding Mp3Bitrate}" IsEnabled="{Binding IsMp3}" />
+
+        <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Папка вывода" />
+        <Grid Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="4">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBox Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}" />
+          <Button Grid.Column="1" Margin="8,0,0,0" Content="Обзор…" Command="{Binding BrowseOutputCommand}" />
+        </Grid>
+
+        <TextBlock Grid.Row="6" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Имя файлов" />
+        <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding BaseName, UpdateSourceTrigger=PropertyChanged}" />
+        <StackPanel Grid.Row="6" Grid.Column="3" Grid.ColumnSpan="2" Orientation="Horizontal">
+          <CheckBox VerticalAlignment="Center" Content="Пропускать готовые файлы" IsChecked="{Binding SkipExisting}" />
+          <Button Margin="16,0,0,0" Content="Словарь замен…" Command="{Binding EditDictionaryCommand}" />
+        </StackPanel>
+      </Grid>
+    </GroupBox>
+
+    <StackPanel Grid.Row="3" Margin="0,0,0,8">
+      <TextBlock Text="{Binding Status}" Margin="0,0,0,4" TextTrimming="CharacterEllipsis" />
+      <TextBlock Style="{StaticResource MutedText}" Text="Текущий файл" />
+      <ProgressBar Height="10" Maximum="1" Value="{Binding ChapterProgress}" Margin="0,2,0,6" />
+      <TextBlock Style="{StaticResource MutedText}" Text="Вся книга" />
+      <ProgressBar Height="10" Maximum="1" Value="{Binding OverallProgress}" Margin="0,2,0,0" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button Content="Открыть папку" Command="{Binding OpenOutputFolderCommand}" />
+      <Button Margin="8,0,0,0" Content="Отмена" Command="{Binding CancelCommand}"
+              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+      <Button Margin="8,0,0,0" Content="Конвертировать" Style="{StaticResource PrimaryButton}" Command="{Binding ConvertCommand}" />
+    </StackPanel>
+  </Grid>
+</Window>
