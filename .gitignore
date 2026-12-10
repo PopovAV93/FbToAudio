@@ -1,7 +1,30 @@
+# .NET build output
 bin/
 obj/
+TestResults/
+*.binlog
+
+# Portable build (build/publish.ps1): embeddable Python, torch, model
 artifacts/
+
+# Visual Studio / Rider / VS Code
 .vs/
+.idea/
+.vscode/
 *.user
+*.suo
+*.rsuser
+
+# Python
 __pycache__/
+*.pyc
+.venv/
+
+# Silero model and other large binaries
 *.pt
+*.pt.part
+*.onnx
+
+# Audio produced while testing
+*.wav
+*.mp3
