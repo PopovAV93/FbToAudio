@@ -13,6 +13,8 @@ public sealed partial class ChapterItem(Chapter chapter) : ObservableObject
 
     public string Title => Chapter.FullTitle;
 
+    public string NumberedTitle => $"{Number}. {Title}";
+
     public string Duration => $"≈ {Math.Max(1, Math.Round(Chapter.CharCount / CharsPerMinuteAtMediumRate))} мин";
 
     [ObservableProperty]

@@ -36,6 +36,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Mp3Bitrate = _settings.Mp3BitrateKbps;
         SkipExisting = _settings.SkipExisting;
         Status = "Выберите файл FB2";
+        _player.MediaEnded += (_, _) => StopPlayback();
+        _player.MediaFailed += (_, e) =>
+        {
+            StopPlayback();
+            Status = $"Не удалось воспроизвести образец: {e.ErrorException.Message}";
+        };
     }
 
     public ObservableCollection<ChapterItem> Chapters { get; } = [];
@@ -85,8 +91,24 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(PreviewCommand), nameof(CancelCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(TogglePreviewCommand), nameof(CancelCommand))]
     private bool _isBusy;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPreviewActive))]
+    [NotifyCanExecuteChangedFor(nameof(TogglePreviewCommand))]
+    private bool _isPreviewSynthesizing;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPreviewActive))]
+    [NotifyCanExecuteChangedFor(nameof(TogglePreviewCommand))]
+    private bool _isPreviewPlaying;
+
+    [ObservableProperty]
+    private ChapterItem? _previewChapter;
+
+    /// <summary>While true the preview button works as "Stop".</summary>
+    public bool IsPreviewActive => IsPreviewSynthesizing || IsPreviewPlaying;
 
     [ObservableProperty]
     private string _status = "";
@@ -136,11 +158,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         BaseName = _book.Title;
         OutputFolder = Path.Combine(folder, FileNamer.Sanitize(_book.Title));
         _settings = _settings with { LastBookFolder = folder };
+        PreviewChapter = Chapters.FirstOrDefault(c => !c.Chapter.IsPreface) ?? Chapters.FirstOrDefault();
         UpdateFileNames();
         OnPropertyChanged(nameof(HasBook));
         Status = $"Глав: {_book.Chapters.Count}";
         ConvertCommand.NotifyCanExecuteChanged();
-        PreviewCommand.NotifyCanExecuteChanged();
+        TogglePreviewCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]
@@ -168,25 +191,47 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             Process.Start(new ProcessStartInfo(OutputFolder) { UseShellExecute = true });
     }
 
-    [RelayCommand(CanExecute = nameof(CanRun))]
-    private async Task PreviewAsync()
+    [RelayCommand(CanExecute = nameof(CanTogglePreview), AllowConcurrentExecutions = true)]
+    private async Task TogglePreviewAsync()
     {
-        await RunAsync("Подготовка прослушивания…", async (engine, builder, token) =>
+        if (IsPreviewPlaying)
         {
-            var blocks = (Chapters.FirstOrDefault(c => c.IsSelected && !c.Chapter.IsPreface) ?? Chapters.FirstOrDefault())?.Chapter.Blocks
-                ?? [new Block(BlockKind.Paragraph, PreviewFallbackText)];
-            var segments = builder.Build(blocks).Take(6).ToList();
-            var wav = Path.Combine(Path.GetTempPath(), $"fbtoaudio-preview-{Guid.NewGuid():N}.wav");
-
-            Status = "Синтез образца…";
-            await engine.SynthesizeAsync(segments, CurrentVoice(), wav, new Progress<double>(p => ChapterProgress = p), token);
             StopPlayback();
-            _previewFile = wav;
-            _player.Open(new Uri(wav));
-            _player.Play();
-            Status = $"Воспроизведение: {Speaker}, {Rate.Name.ToLowerInvariant()}";
-        });
+            Status = "Прослушивание остановлено";
+            return;
+        }
+        if (IsPreviewSynthesizing)
+        {
+            _cancellation?.Cancel();
+            return;
+        }
+
+        IsPreviewSynthesizing = true;
+        try
+        {
+            await RunAsync("Подготовка прослушивания…", async (engine, builder, token) =>
+            {
+                var blocks = PreviewChapter?.Chapter.Blocks ?? [new Block(BlockKind.Paragraph, PreviewFallbackText)];
+                var segments = builder.Build(blocks).Take(6).ToList();
+                var wav = Path.Combine(Path.GetTempPath(), $"fbtoaudio-preview-{Guid.NewGuid():N}.wav");
+
+                Status = "Синтез образца…";
+                await engine.SynthesizeAsync(segments, CurrentVoice(), wav, new Progress<double>(p => ChapterProgress = p), token);
+                StopPlayback();
+                _previewFile = wav;
+                _player.Open(new Uri(wav));
+                _player.Play();
+                IsPreviewPlaying = true;
+                Status = $"Воспроизведение: {PreviewChapter?.Title ?? "образец"} — {Speaker}, {Rate.Name.ToLowerInvariant()}";
+            });
+        }
+        finally
+        {
+            IsPreviewSynthesizing = false;
+        }
     }
+
+    private bool CanTogglePreview() => IsPreviewActive || CanRun();
 
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task ConvertAsync()
@@ -323,6 +368,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public void StopPlayback()
     {
         _player.Close();
+        IsPreviewPlaying = false;
         DeletePreviewFile();
     }
 
