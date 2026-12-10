@@ -1,0 +1,28 @@
+FbToAudio
+Copyright (c) 2026 Антон Попов (Anton Popov). Все права защищены.
+
+Лицензия на некоммерческое использование
+----------------------------------------
+
+1. Разрешается бесплатно использовать, копировать, изменять и распространять эту
+   программу и её исходный код только в некоммерческих целях.
+2. Коммерческое использование запрещено без письменного разрешения автора. Это включает
+   продажу программы или её копий, платное распространение, включение в платные
+   продукты и сервисы, а также использование для оказания платных услуг.
+3. При любом распространении программы или её изменённых версий нужно сохранить
+   указание авторства, этот текст лицензии и файл THIRD-PARTY-NOTICES.txt.
+4. Программа предоставляется «как есть», без каких-либо гарантий. Автор не несёт
+   ответственности за любой ущерб, связанный с её использованием.
+5. Модель синтеза речи Silero распространяется по собственной лицензии
+   (CC BY-NC-SA 4.0, только некоммерческое использование) — см. THIRD-PARTY-NOTICES.txt.
+
+Non-commercial license
+----------------------
+
+You may use, copy, modify and distribute this software and its source code free of
+charge for non-commercial purposes only. Commercial use, including selling copies,
+paid distribution, inclusion in paid products or services, or use to provide paid
+services, is prohibited without the author's written permission. Any redistribution
+must keep this copyright notice, this license and THIRD-PARTY-NOTICES.txt.
+The software is provided "as is", without warranty of any kind. The Silero TTS model
+is licensed separately under CC BY-NC-SA 4.0 (see THIRD-PARTY-NOTICES.txt).

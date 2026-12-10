@@ -32,6 +32,10 @@ Write-Host "== Publishing app to $Output"
 Invoke-Checked "dotnet" @("publish", (Join-Path $root "src\FbToAudio.App\FbToAudio.App.csproj"),
     "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-o", $Output)
 
+# CC BY-NC-SA requires attribution and the license reference wherever the Silero model is redistributed.
+Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") $Output -Force
+Copy-Item (Join-Path $root "LICENSE.txt") $Output -Force
+
 $python = Join-Path $Output "python"
 $pythonExe = Join-Path $python "python.exe"
 if (-not (Test-Path $pythonExe)) {

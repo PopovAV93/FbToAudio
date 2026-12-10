@@ -4,6 +4,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>1.0.0.1</Version>
+    <Version>1.0.0.2</Version>
+    <Product>FbToAudio</Product>
+    <Authors>Антон Попов (Anton Popov)</Authors>
+    <Company>Антон Попов</Company>
+    <Copyright>© 2026 Антон Попов. Только для некоммерческого использования.</Copyright>
   </PropertyGroup>
 </Project>

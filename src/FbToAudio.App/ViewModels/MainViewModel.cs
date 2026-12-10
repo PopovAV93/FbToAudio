@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -52,13 +53,23 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private string _modelVersion = "—";
     private string? _newerModelVersion;
 
+    public string AppInfoLine { get; } = BuildAppInfoLine();
+
+    private static string BuildAppInfoLine()
+    {
+        var assembly = typeof(MainViewModel).Assembly;
+        var version = assembly.GetName().Version?.ToString() ?? "";
+        var copyright = assembly.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright ?? "";
+        return $"FbToAudio {version} · {copyright}";
+    }
+
     public string ModelStatusLine => _newerModelVersion is null
         ? $"Модель: {_modelVersion}"
         : $"Модель: {_modelVersion}. Вышла новая модель: {_newerModelVersion}.";
 
     public void RefreshModelLabel()
     {
-        _modelVersion = AppPaths.ExistingModel is null ? "—" : ModelCatalog.CurrentDisplayVersion;
+        _modelVersion = AppPaths.ExistingModel is null ? "—" : $"Silero {ModelCatalog.CurrentDisplayVersion}";
         OnPropertyChanged(nameof(ModelStatusLine));
     }
 

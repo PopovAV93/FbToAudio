@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/Solution Items/">
     <File Path="Directory.Build.props" />
+    <File Path="LICENSE.txt" />
     <File Path="README.md" />
     <File Path="build/publish.ps1" />
+    <File Path="build/THIRD-PARTY-NOTICES.txt" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/FbToAudio.App/FbToAudio.App.csproj" />

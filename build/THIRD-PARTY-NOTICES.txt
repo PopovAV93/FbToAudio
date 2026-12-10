@@ -1,0 +1,20 @@
+FbToAudio — сторонние компоненты / Third-party notices
+=======================================================
+
+Модель синтеза речи Silero TTS (models\v5_6_ru.pt)
+--------------------------------------------------
+
+Модель:    Silero TTS v5.6, русский язык (v5_6_ru)
+Автор:     Silero Team, ООО «СИЛЕРО» — https://silero.ai
+Источник:  https://github.com/snakers4/silero-models
+Файл:      https://models.silero.ai/models/tts/ru/v5_6_ru.pt
+Лицензия:  Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
+           https://creativecommons.org/licenses/by-nc-sa/4.0/
+           https://github.com/snakers4/silero-models/blob/master/LICENSE
+
+Модель распространяется в неизменном виде.
+Разрешено только некоммерческое использование. Для коммерческого использования
+нужна отдельная лицензия Silero: hello@silero.ai.
+
+The Silero TTS model is redistributed unmodified under CC BY-NC-SA 4.0.
+Non-commercial use only. For commercial licensing contact hello@silero.ai.
