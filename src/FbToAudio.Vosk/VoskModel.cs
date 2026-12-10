@@ -44,7 +44,7 @@ public sealed class VoskModel : IDisposable
     }
 
     public static string[] RequiredFiles { get; } =
-        ["config.json", "dictionary", "model.onnx", Path.Combine("bert", "model.onnx"), Path.Combine("bert", "vocab.txt")];
+        ["config.json", "dictionary", "model.onnx", Path.Combine("bert", "vocab.txt")];
 
     /// <summary>Speaker names in id order.</summary>
     public IReadOnlyList<string> Speakers { get; }
@@ -52,7 +52,11 @@ public sealed class VoskModel : IDisposable
     public int SampleRate { get; }
 
     public static bool IsModelDirectory(string directory) =>
-        RequiredFiles.All(f => File.Exists(Path.Combine(directory, f)));
+        RequiredFiles.All(f => File.Exists(Path.Combine(directory, f))) && HasBert(directory);
+
+    private static bool HasBert(string directory) =>
+        File.Exists(Path.Combine(directory, "bert", "model.int8.onnx"))
+        || File.Exists(Path.Combine(directory, "bert", "model.onnx"));
 
     /// <summary>
     /// bert\model.int8.onnx when it sits next to the original, otherwise bert\model.onnx.
@@ -70,6 +74,8 @@ public sealed class VoskModel : IDisposable
         var missing = RequiredFiles.FirstOrDefault(f => !File.Exists(Path.Combine(directory, f)));
         if (missing is not null)
             throw new VoskException($"В папке модели Vosk нет файла {missing}: {directory}");
+        if (bertModelPath is null && !HasBert(directory))
+            throw new VoskException($"В папке модели Vosk нет BERT (bert\\model.onnx или bert\\model.int8.onnx): {directory}");
         if (bertModelPath is not null && !File.Exists(bertModelPath))
             throw new VoskException($"Файл BERT не найден: {bertModelPath}");
 

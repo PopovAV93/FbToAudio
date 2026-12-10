@@ -32,6 +32,17 @@ public class BertInt8ComparisonTests
             Assert.Equal(original, VoskModel.BertModelFile(directory));
             File.WriteAllBytes(quantized, [2]);
             Assert.Equal(quantized, VoskModel.BertModelFile(directory));
+            foreach (var name in VoskModel.RequiredFiles)
+            {
+                var path = Path.Combine(directory, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, [1]);
+            }
+            Assert.True(VoskModel.IsModelDirectory(directory));
+            File.Delete(quantized);
+            Assert.True(VoskModel.IsModelDirectory(directory));
+            File.Delete(original);
+            Assert.False(VoskModel.IsModelDirectory(directory));
         }
         finally
         {

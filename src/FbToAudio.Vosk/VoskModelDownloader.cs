@@ -58,7 +58,7 @@ public static class VoskModelDownloader
         if (VoskModel.IsModelDirectory(directory))
             return directory;
         return Directory.EnumerateDirectories(directory, "*", SearchOption.AllDirectories).FirstOrDefault(VoskModel.IsModelDirectory)
-            ?? throw new VoskException($"В папке нет модели Vosk (нужны {string.Join(", ", VoskModel.RequiredFiles)}): {directory}");
+            ?? throw new VoskException($"В папке нет модели Vosk (нужны {string.Join(", ", VoskModel.RequiredFiles)}, а также bert\\model.onnx или bert\\model.int8.onnx): {directory}");
     }
 
     private static void Install(string source, string target)

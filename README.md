@@ -88,8 +88,10 @@ ruBERT даёт вектор каждого слова для интонации
 powershell -ExecutionPolicy Bypass -File build\publish.ps1 -Zip
 ```
 
-С ключом `-IncludeVoskModel` в сборку добавляется и модель Vosk (`models\vosk-model-tts-ru-0.9-multi\`,
-≈940 МБ); без него программа скачает её при первом выборе Vosk.
+С ключом `-IncludeVoskModel` в сборку добавляется и модель Vosk. `-Onnx` выбирает один файл BERT:
+`fp32` (по умолчанию, `bert\model.onnx`, ≈654 МБ, вся модель ≈940 МБ) или `int8` (`bert\model.int8.onnx`,
+≈164 МБ). Второй файл в сборку не кладётся. Акустическая `model.onnx` есть в обоих вариантах.
+Без `-IncludeVoskModel` программа скачает модель при первом выборе Vosk, и это будет fp32.
 
 Скрипт кладёт в `artifacts\FbToAudio\`:
 
