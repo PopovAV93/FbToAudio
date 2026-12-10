@@ -2,17 +2,21 @@
 .SYNOPSIS
   Builds a portable FbToAudio folder that runs on a clean Windows x64 machine:
   self-contained .NET app + embeddable Python with torch (CPU) + Silero model.
+  The Vosk model (about 940 MB) is downloaded by the app on first use unless -IncludeVoskModel is given.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File build\publish.ps1
   powershell -ExecutionPolicy Bypass -File build\publish.ps1 -Zip
+  powershell -ExecutionPolicy Bypass -File build\publish.ps1 -IncludeVoskModel -Zip
 #>
 param(
     [string]$Output = (Join-Path $PSScriptRoot "..\artifacts\FbToAudio"),
     [string]$PythonVersion = "3.15.3",
     [string]$TorchIndexUrl = "https://download.pytorch.org/whl/cpu",
     [string]$ModelUrl = "https://models.silero.ai/models/tts/ru/v5_6_ru.pt",
+    [string]$VoskModelName = "vosk-model-tts-ru-0.9-multi",
     [switch]$SkipModel,
+    [switch]$IncludeVoskModel,
     [switch]$Zip
 )
 
@@ -90,6 +94,20 @@ if (-not $SkipModel) {
             Move-Item "$cachedModel.part" $cachedModel
         }
         Copy-Item $cachedModel $model
+    }
+}
+
+if ($IncludeVoskModel) {
+    $voskTarget = Join-Path $Output "models\$VoskModelName"
+    if (-not (Test-Path (Join-Path $voskTarget "model.onnx"))) {
+        $voskZip = Join-Path $cache "$VoskModelName.zip"
+        if (-not (Test-Path $voskZip)) {
+            Write-Host "== Downloading Vosk model"
+            Invoke-Checked "curl.exe" @("-L", "--fail", "--retry", "3", "-o", "$voskZip.part", "https://alphacephei.com/vosk/models/$VoskModelName.zip")
+            Move-Item "$voskZip.part" $voskZip
+        }
+        Write-Host "== Unpacking Vosk model"
+        Expand-Archive -Path $voskZip -DestinationPath (Join-Path $Output "models") -Force
     }
 }
 

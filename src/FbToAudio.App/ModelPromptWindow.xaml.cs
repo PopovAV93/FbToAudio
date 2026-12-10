@@ -15,9 +15,11 @@ public partial class ModelPromptWindow : Window
 
     public ModelPromptChoice Choice { get; private set; } = ModelPromptChoice.Cancel;
 
-    public static ModelPromptChoice Ask(Window? owner)
+    public static ModelPromptChoice Ask(Window? owner, string title, string message, string browseLabel)
     {
-        var window = new ModelPromptWindow();
+        var window = new ModelPromptWindow { Title = title };
+        window.MessageText.Text = message;
+        window.BrowseButton.Content = browseLabel;
         if (owner is { IsVisible: true })
             window.Owner = owner;
         window.ShowDialog();

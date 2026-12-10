@@ -5,11 +5,13 @@
     <File Path="README.md" />
     <File Path="build/publish.ps1" />
     <File Path="build/THIRD-PARTY-NOTICES.txt" />
+    <File Path="docs/piper-finetune-plan.md" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/FbToAudio.App/FbToAudio.App.csproj" />
     <Project Path="src/FbToAudio.Core/FbToAudio.Core.csproj" />
     <Project Path="src/FbToAudio.Silero/FbToAudio.Silero.csproj" />
+    <Project Path="src/FbToAudio.Vosk/FbToAudio.Vosk.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FbToAudio.Tests/FbToAudio.Tests.csproj" />

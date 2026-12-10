@@ -13,6 +13,7 @@ using FbToAudio.Core.Conversion;
 using FbToAudio.Core.Speech;
 using FbToAudio.Core.Text;
 using FbToAudio.Silero;
+using FbToAudio.Vosk;
 using Microsoft.Win32;
 
 namespace FbToAudio.App.ViewModels;
@@ -25,7 +26,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly CancellationTokenSource _shutdown = new();
     private Task _activeWork = Task.CompletedTask;
     private AppSettings _settings = SettingsStore.Load();
-    private SileroEngine? _engine;
+    private SileroEngine? _silero;
+    private VoskEngine? _vosk;
+    private string _sileroSpeaker;
+    private string _voskSpeaker;
     private CancellationTokenSource? _cancellation;
     private Book? _book;
     private string? _previewFile;
@@ -35,7 +39,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public MainViewModel()
     {
-        Speaker = Speakers.Contains(_settings.Speaker) ? _settings.Speaker : "kseniya";
+        _sileroSpeaker = _settings.Speaker;
+        _voskSpeaker = _settings.VoskSpeaker;
+        Engine = Engines.FirstOrDefault(e => e.Kind == _settings.Engine) ?? Engines[0];
         Rate = Rates.First(r => r.Rate == _settings.Rate);
         Format = _settings.Format;
         Mp3Bitrate = _settings.Mp3BitrateKbps;
@@ -63,40 +69,55 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         return $"FbToAudio {version} · {copyright}";
     }
 
-    public string ModelStatusLine => _newerModelVersion is null
+    public string ModelStatusLine => _newerModelVersion is null || IsVosk
         ? $"Модель: {_modelVersion}"
         : $"Модель: {_modelVersion}. Вышла новая модель: {_newerModelVersion}.";
 
+    private bool IsVosk => Engine?.Kind == TtsEngineKind.Vosk;
+
+    public bool HasModel => IsVosk ? AppPaths.ExistingVoskModel is not null : AppPaths.ExistingModel is not null;
+
     public void RefreshModelLabel()
     {
-        _modelVersion = AppPaths.ExistingModel is null ? "—" : $"Silero {ModelCatalog.CurrentDisplayVersion}";
+        _modelVersion = !HasModel ? "—"
+            : IsVosk ? $"Vosk {VoskModelDownloader.DisplayVersion}"
+            : $"Silero {ModelCatalog.CurrentDisplayVersion}";
         OnPropertyChanged(nameof(ModelStatusLine));
     }
 
-    /// <summary>Asks to download or pick a model when none is installed. Returns false if the user declines.</summary>
+    /// <summary>Asks to download or pick a model for the selected engine when none is installed. Returns false if the user declines.</summary>
     public async Task<bool> EnsureModelAsync()
     {
         if (_isShuttingDown)
             return false;
-        if (AppPaths.ExistingModel is not null)
+        if (HasModel)
         {
             RefreshModelLabel();
             return true;
         }
 
+        var vosk = IsVosk;
+        var title = vosk ? "Модель Vosk" : "Модель Silero";
         IsBusy = true;
         try
         {
             while (!_isShuttingDown)
             {
-                switch (ModelPromptWindow.Ask(Application.Current.MainWindow))
+                var choice = vosk
+                    ? ModelPromptWindow.Ask(Application.Current.MainWindow, title,
+                        "Модель Vosk не найдена. Скачайте её (около 780 МБ, после распаковки около 940 МБ) или укажите папку с моделью — она будет скопирована в папку приложения.",
+                        "Указать папку…")
+                    : ModelPromptWindow.Ask(Application.Current.MainWindow, title,
+                        "Модель Silero не найдена. Скачайте её (около 140 МБ) или укажите файл .pt — он будет скопирован в папку приложения.",
+                        "Указать файл…");
+                switch (choice)
                 {
                     case ModelPromptChoice.Cancel:
                         return false;
                     case ModelPromptChoice.Download:
                         try
                         {
-                            await DownloadModelAsync(_shutdown.Token);
+                            await (vosk ? DownloadVoskModelAsync(_shutdown.Token) : DownloadModelAsync(_shutdown.Token));
                             RefreshModelLabel();
                             return true;
                         }
@@ -104,28 +125,23 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                         {
                             return false;
                         }
-                        catch (Exception e) when (e is SileroException or IOException or HttpRequestException or UnauthorizedAccessException)
+                        catch (Exception e) when (e is SileroException or VoskException or IOException or HttpRequestException
+                                                      or UnauthorizedAccessException or InvalidDataException)
                         {
-                            MessageBox.Show(e.Message, "Модель Silero", MessageBoxButton.OK, MessageBoxImage.Error);
+                            MessageBox.Show(e.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
                         }
                         break;
                     case ModelPromptChoice.Browse:
-                        var dialog = new OpenFileDialog
-                        {
-                            Title = "Файл модели Silero",
-                            Filter = "Модель Silero (*.pt)|*.pt|Все файлы (*.*)|*.*",
-                        };
-                        if (dialog.ShowDialog() != true)
-                            break;
                         try
                         {
-                            AppPaths.InstallLocalModel(dialog.FileName);
+                            if (!await InstallPickedModelAsync(vosk))
+                                break;
                             RefreshModelLabel();
                             return true;
                         }
-                        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FileNotFoundException)
+                        catch (Exception e) when (e is VoskException or IOException or UnauthorizedAccessException)
                         {
-                            MessageBox.Show(e.Message, "Модель Silero", MessageBoxButton.OK, MessageBoxImage.Error);
+                            MessageBox.Show(e.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
                         }
                         break;
                 }
@@ -137,6 +153,33 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             IsBusy = false;
         }
+    }
+
+    /// <returns>False if the user closed the picker.</returns>
+    private async Task<bool> InstallPickedModelAsync(bool vosk)
+    {
+        if (!vosk)
+        {
+            var file = new OpenFileDialog
+            {
+                Title = "Файл модели Silero",
+                Filter = "Модель Silero (*.pt)|*.pt|Все файлы (*.*)|*.*",
+            };
+            if (file.ShowDialog() != true)
+                return false;
+            AppPaths.InstallLocalModel(file.FileName);
+            return true;
+        }
+
+        var folder = new OpenFolderDialog { Title = "Папка с моделью Vosk (config.json, model.onnx, dictionary, bert)" };
+        if (folder.ShowDialog() != true)
+            return false;
+        Status = "Копирование модели Vosk…";
+        var copy = Task.Run(() => VoskModelDownloader.InstallFrom(folder.FolderName, AppPaths.DownloadedVoskModel));
+        _activeWork = copy;
+        await copy;
+        Status = "Модель Vosk установлена";
+        return true;
     }
 
     public async Task LookForNewerModelAsync()
@@ -159,7 +202,53 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public ObservableCollection<ChapterItem> Chapters { get; } = [];
 
-    public IReadOnlyList<string> Speakers { get; } = SileroEngine.DefaultSpeakers;
+    public IReadOnlyList<EngineOption> Engines { get; } =
+        [new(TtsEngineKind.Silero, "Silero"), new(TtsEngineKind.Vosk, "Vosk")];
+
+    [ObservableProperty]
+    private EngineOption _engine = null!;
+
+    [ObservableProperty]
+    private IReadOnlyList<string> _speakers = SileroEngine.DefaultSpeakers;
+
+    partial void OnEngineChanged(EngineOption value)
+    {
+        var vosk = value.Kind == TtsEngineKind.Vosk;
+        Speakers = vosk ? VoskEngine.DefaultSpeakers : SileroEngine.DefaultSpeakers;
+        var remembered = vosk ? _voskSpeaker : _sileroSpeaker;
+        Speaker = Speakers.Contains(remembered) ? remembered : vosk ? Speakers[0] : "kseniya";
+        RefreshModelLabel();
+        ReleaseInactiveEngine();
+    }
+
+    partial void OnSpeakerChanged(string value)
+    {
+        // The combo box clears its selection while the speaker list is being swapped.
+        if (string.IsNullOrEmpty(value) || !Speakers.Contains(value))
+            return;
+        if (IsVosk)
+            _voskSpeaker = value;
+        else
+            _sileroSpeaker = value;
+    }
+
+    /// <summary>Each engine keeps its model in memory (Vosk about 1.5 GB), so the one not in use is stopped.</summary>
+    private void ReleaseInactiveEngine()
+    {
+        IAsyncDisposable? inactive = null;
+        if (IsVosk && _silero is not null)
+        {
+            inactive = _silero;
+            _silero = null;
+        }
+        else if (!IsVosk && _vosk is not null)
+        {
+            inactive = _vosk;
+            _vosk = null;
+        }
+        if (inactive is not null)
+            _ = inactive.DisposeAsync().AsTask();
+    }
 
     public IReadOnlyList<RateOption> Rates { get; } =
         Enum.GetValues<SpeechRate>().Select(r => new RateOption(r, r.DisplayName())).ToList();
@@ -402,7 +491,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private async Task RunAsync(
         string startStatus,
-        Func<SileroEngine, SegmentBuilder, CancellationToken, Task> action,
+        Func<ITtsEngine, SegmentBuilder, CancellationToken, Task> action,
         bool converting = false)
     {
         IsBusy = true;
@@ -424,7 +513,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             Status = "Отменено";
         }
-        catch (Exception e) when (e is SileroException or IOException or HttpRequestException or InvalidOperationException or UnauthorizedAccessException)
+        catch (Exception e) when (e is SileroException or VoskException or IOException or HttpRequestException
+                                      or InvalidOperationException or UnauthorizedAccessException or OutOfMemoryException)
         {
             Status = "Ошибка";
             if (!_isShuttingDown)
@@ -448,10 +538,32 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    private async Task<SileroEngine> GetEngineAsync(CancellationToken token)
+    private async Task<ITtsEngine> GetEngineAsync(CancellationToken token)
     {
-        if (_engine is not null)
-            return _engine;
+        if (IsVosk)
+        {
+            if (_vosk is not null)
+                return _vosk;
+
+            var directory = AppPaths.ExistingVoskModel ?? throw new InvalidOperationException("Модель Vosk не найдена");
+            var vosk = new VoskEngine(new VoskOptions(directory));
+            vosk.Warning += _ => Interlocked.Increment(ref _warnings);
+            Status = "Загрузка модели Vosk…";
+            try
+            {
+                await vosk.StartAsync(token);
+            }
+            catch
+            {
+                await vosk.DisposeAsync();
+                throw;
+            }
+            _vosk = vosk;
+            return vosk;
+        }
+
+        if (_silero is not null)
+            return _silero;
 
         var model = AppPaths.ExistingModel ?? throw new InvalidOperationException("Модель Silero не найдена");
         var engine = new SileroEngine(new SileroOptions(AppPaths.Python(_settings.PythonPath), AppPaths.WorkerScript, model));
@@ -459,7 +571,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         Status = "Загрузка модели Silero…";
         await engine.StartAsync(token);
-        _engine = engine;
+        _silero = engine;
         return engine;
     }
 
@@ -470,6 +582,21 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _activeWork = download;
         await download;
         OverallProgress = 0;
+    }
+
+    private async Task DownloadVoskModelAsync(CancellationToken token)
+    {
+        Status = "Загрузка модели Vosk (≈780 МБ)…";
+        var download = VoskModelDownloader.DownloadAsync(AppPaths.DownloadedVoskModel, new Progress<double>(p =>
+        {
+            OverallProgress = p;
+            if (p >= 1)
+                Status = "Распаковка модели Vosk…";
+        }), token);
+        _activeWork = download;
+        await download;
+        OverallProgress = 0;
+        Status = "Модель Vosk установлена";
     }
 
     private VoiceSettings CurrentVoice() => new(Speaker, Rate.Rate);
@@ -493,7 +620,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         _settings = _settings with
         {
-            Speaker = Speaker,
+            Engine = Engine.Kind,
+            Speaker = _sileroSpeaker,
+            VoskSpeaker = _voskSpeaker,
             Rate = Rate.Rate,
             Format = Format,
             Mp3BitrateKbps = Mp3Bitrate,
@@ -551,20 +680,22 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _previewFile = null;
     }
 
-    /// <summary>Cancels in-flight work and stops the Silero worker. Call on the UI thread: cancellation resumes playback code that touches <see cref="MediaPlayer"/>.</summary>
+    /// <summary>Cancels in-flight work and stops the engines. Call on the UI thread: cancellation resumes playback code that touches <see cref="MediaPlayer"/>.</summary>
     public async ValueTask DisposeAsync()
     {
         _isShuttingDown = true;
         _shutdown.Cancel();
 
-        // Let cancelled work unwind (it deletes its partial files) before the worker is stopped.
+        // Let cancelled work unwind (it deletes its partial files) before the engines are stopped.
         await Task.WhenAny(_activeWork, Task.Delay(TimeSpan.FromSeconds(5)));
 
-        if (_engine is not null)
-        {
-            var engine = _engine;
-            _engine = null;
-            await engine.DisposeAsync();
-        }
+        var silero = _silero;
+        var vosk = _vosk;
+        _silero = null;
+        _vosk = null;
+        if (silero is not null)
+            await silero.DisposeAsync();
+        if (vosk is not null)
+            await vosk.DisposeAsync();
     }
 }

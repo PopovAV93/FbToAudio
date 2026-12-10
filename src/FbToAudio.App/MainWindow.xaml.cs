@@ -28,7 +28,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var hadModel = AppPaths.ExistingModel is not null;
+            var hadModel = ViewModel.HasModel;
             if (!hadModel && !await ViewModel.EnsureModelAsync())
                 return;
             ViewModel.RefreshModelLabel();

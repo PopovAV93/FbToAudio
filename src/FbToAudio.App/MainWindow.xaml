@@ -94,6 +94,8 @@
         <Grid Grid.Row="0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="80" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="90" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
@@ -101,14 +103,16 @@
             <ColumnDefinition Width="150" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <TextBlock Style="{StaticResource FieldLabel}" Text="Голос" />
-          <ComboBox Grid.Column="1" ItemsSource="{Binding Speakers}" SelectedItem="{Binding Speaker}" IsEnabled="{Binding IsIdle}" />
-          <TextBlock Grid.Column="2" Margin="16,0,8,0" Style="{StaticResource FieldLabel}" Text="Прослушать с" />
-          <ComboBox Grid.Column="3" ItemsSource="{Binding Chapters}" SelectedItem="{Binding PreviewChapter}"
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Движок" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding Engines}" SelectedItem="{Binding Engine}" DisplayMemberPath="Name" IsEnabled="{Binding IsIdle}" />
+          <TextBlock Grid.Column="2" Margin="16,0,8,0" Style="{StaticResource FieldLabel}" Text="Голос" />
+          <ComboBox Grid.Column="3" ItemsSource="{Binding Speakers}" SelectedItem="{Binding Speaker}" IsEnabled="{Binding IsIdle}" />
+          <TextBlock Grid.Column="4" Margin="16,0,8,0" Style="{StaticResource FieldLabel}" Text="Прослушать с" />
+          <ComboBox Grid.Column="5" ItemsSource="{Binding Chapters}" SelectedItem="{Binding PreviewChapter}"
                     DisplayMemberPath="NumberedTitle" IsEnabled="{Binding IsIdle}" />
-          <TextBlock Grid.Column="4" Margin="16,0,8,0" Style="{StaticResource FieldLabel}" Text="Скорость" />
-          <ComboBox Grid.Column="5" ItemsSource="{Binding Rates}" SelectedItem="{Binding Rate}" DisplayMemberPath="Name" IsEnabled="{Binding IsIdle}" />
-          <Button Grid.Column="6" Margin="8,0,0,0" MinWidth="120" Command="{Binding TogglePreviewCommand}">
+          <TextBlock Grid.Column="6" Margin="16,0,8,0" Style="{StaticResource FieldLabel}" Text="Скорость" />
+          <ComboBox Grid.Column="7" ItemsSource="{Binding Rates}" SelectedItem="{Binding Rate}" DisplayMemberPath="Name" IsEnabled="{Binding IsIdle}" />
+          <Button Grid.Column="8" Margin="8,0,0,0" MinWidth="120" Command="{Binding TogglePreviewCommand}">
             <Button.Style>
               <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                 <Setter Property="Content" Value="▶ Прослушать" />

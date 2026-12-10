@@ -20,6 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\FbToAudio.Core\FbToAudio.Core.csproj" />
     <ProjectReference Include="..\FbToAudio.Silero\FbToAudio.Silero.csproj" />
+    <ProjectReference Include="..\FbToAudio.Vosk\FbToAudio.Vosk.csproj" />
   </ItemGroup>
 
   <ItemGroup>

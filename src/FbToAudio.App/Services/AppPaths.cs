@@ -1,5 +1,6 @@
 using System.IO;
 using FbToAudio.Silero;
+using FbToAudio.Vosk;
 
 namespace FbToAudio.App.Services;
 
@@ -25,6 +26,15 @@ public static class AppPaths
 
     public static string? ExistingModel =>
         File.Exists(BundledModel) ? BundledModel : File.Exists(DownloadedModel) ? DownloadedModel : null;
+
+    public static string BundledVoskModel => Path.Combine(BaseDirectory, "models", VoskModelDownloader.ModelName);
+
+    public static string DownloadedVoskModel => Path.Combine(UserDataDirectory, "models", VoskModelDownloader.ModelName);
+
+    public static string? ExistingVoskModel =>
+        VoskModel.IsModelDirectory(BundledVoskModel) ? BundledVoskModel
+        : VoskModel.IsModelDirectory(DownloadedVoskModel) ? DownloadedVoskModel
+        : null;
 
     /// <summary>Copies a user-picked model into the standard download location.</summary>
     public static void InstallLocalModel(string sourcePath)

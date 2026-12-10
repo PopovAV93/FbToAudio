@@ -25,3 +25,5 @@ public sealed partial class ChapterItem(Chapter chapter) : ObservableObject
 }
 
 public sealed record RateOption(Core.Speech.SpeechRate Rate, string Name);
+
+public sealed record EngineOption(Services.TtsEngineKind Kind, string Name);
