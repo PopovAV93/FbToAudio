@@ -105,6 +105,11 @@ public static partial class VoskPhonemizer
         return MultiSpaceRegex().Replace(builder.ToString(), " ");
     }
 
+    /// <summary>Words of a phrase as <see cref="Phonemize"/> looks them up: lowercase, without punctuation.</summary>
+    public static IEnumerable<string> Words(string text) =>
+        SplitRegex().Split(Prepare(text).Replace(" -", "- ").ToLowerInvariant())
+            .Where(w => w.Length > 0 && w is not ("\"" or "-") && !DelimiterRegex().IsMatch(w));
+
     /// <param name="lookup">Pronunciation dictionary: lowercase word to space-separated phonemes, or null.</param>
     public static IReadOnlyList<PhonemeFrame> Phonemize(
         string text, Func<string, string?> lookup, IReadOnlyDictionary<string, long> phonemeIds)

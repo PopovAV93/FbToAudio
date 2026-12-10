@@ -16,7 +16,7 @@ public sealed record AppSettings
     public string? LastBookFolder { get; init; }
     public TtsEngineKind Engine { get; init; } = TtsEngineKind.Silero;
     public string Speaker { get; init; } = "kseniya";
-    public string VoskSpeaker { get; init; } = "female_0";
+    public string VoskSpeaker { get; init; } = "Наталья";
     public SpeechRate Rate { get; init; } = SpeechRate.Medium;
     public AudioFormat Format { get; init; } = AudioFormat.Mp3;
     public int Mp3BitrateKbps { get; init; } = 96;

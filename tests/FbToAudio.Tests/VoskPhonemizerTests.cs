@@ -66,6 +66,22 @@ public class VoskPhonemizerTests
         Assert.Equal(["^", "d", "a0", " ", " ", "$"], frames.Select(f => Symbols[f.Phoneme]));
     }
 
+    [Fact]
+    public void Words_SkipsPunctuationAndKeepsHyphenatedWords() =>
+        Assert.Equal(["кто-то", "сказал", "да", "нет", "ну"],
+            VoskPhonemizer.Words("— Кто-то сказал: «Да, нет — ну…»"));
+
+    [Theory]
+    [InlineData("Наталья", "female_1")]
+    [InlineData("Павел", "male_1")]
+    [InlineData("female_2", "female_2")]
+    public void ResolveSpeakerId_AcceptsNamesAndRawIds(string speaker, string expected) =>
+        Assert.Equal(expected, VoskEngine.ResolveSpeakerId(speaker));
+
+    [Fact]
+    public void Voices_OnlyIrinaHasUnclearLicense() =>
+        Assert.Equal(["Ирина"], VoskEngine.Voices.Where(v => v.LicenseUnclear).Select(v => v.Name));
+
     [Theory]
     [InlineData("  — Ну… «да» – и всё ", "- Ну... \"да\" - и всё")]
     [InlineData("д'Артаньян", "дАртаньян")]

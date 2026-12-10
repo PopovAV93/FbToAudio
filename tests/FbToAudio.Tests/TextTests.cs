@@ -15,7 +15,19 @@ public class TextNormalizerTests
     [InlineData("ГЛАВА 21", "ГЛАВА двадцать первая")]
     [InlineData("Часть II", "Часть вторая")]
     [InlineData("Том 3", "Том третий")]
-    [InlineData("В 1812 г. здесь", "В тысяча восемьсот двенадцать г. здесь")]
+    [InlineData("В 1812 г. здесь", "В тысяча восемьсот двенадцатом году здесь")]
+    [InlineData("Это было в 1812 г. Потом", "Это было в тысяча восемьсот двенадцатом году. Потом")]
+    [InlineData("с 1941 по 1945 г.", "с тысяча девятьсот сорок первого по тысяча девятьсот сорок пятый год.")]
+    [InlineData("с 1941 по 1945 год шла", "с тысяча девятьсот сорок первого по тысяча девятьсот сорок пятый год шла")]
+    [InlineData("в 1941–1945 гг. шла", "в тысяча девятьсот сорок первом — тысяча девятьсот сорок пятом годах шла")]
+    [InlineData("к 2003 году", "к две тысячи третьему году")]
+    [InlineData("зима 1812 года", "зима тысяча восемьсот двенадцатого года")]
+    [InlineData("прошло 100 лет и 2 года", "прошло сто лет и два года")]
+    [InlineData("в XIX в. жили", "в девятнадцатом веке жили")]
+    [InlineData("XXI век", "двадцать первый век")]
+    [InlineData("до XX века", "до двадцатого века")]
+    [InlineData("в 20 веке", "в двадцатом веке")]
+    [InlineData("батарейка 12 в. и всё", "батарейка двенадцать в. и всё")]
     [InlineData("стоило 1 000 000 рублей", "стоило один миллион рублей")]
     [InlineData("агент 007", "агент ноль ноль семь")]
     [InlineData("Космос. Today.", "Космос. тудэй.")]
@@ -38,14 +50,45 @@ public class TextNormalizerTests
     }
 
     [Fact]
-    public void Shipped_dictionary_expands_abbreviations()
+    public void Earlier_file_wins_and_self_replacements_are_ignored()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "FbToAudio.App", "dictionary.txt");
-        var normalizer = new TextNormalizer(ReplacementDictionary.LoadOrEmpty(path));
+        var book = Path.GetTempFileName();
+        var shared = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(book, "уже = уже\nкрамбулон = крамб+улон\nзамок = зам+ок");
+            File.WriteAllText(shared, "уже = уж+е\nзамок = з+амок");
+            var normalizer = new TextNormalizer(ReplacementDictionary.LoadOrEmpty(book, shared, "missing.txt"));
 
-        Assert.Equal(
-            "почти двести лет назад, то есть давно, и так далее. Космос. тудэй",
-            normalizer.Normalize("почти двести лет назад, т. е. давно, и т.д. Космос. Today"));
+            Assert.Equal("уж+е крамб+улон зам+ок", normalizer.Normalize("уже крамбулон замок"));
+            Assert.True(ReplacementDictionary.ParseKeys(File.ReadAllText(book)).SetEquals(["уже", "крамбулон", "замок"]));
+        }
+        finally
+        {
+            File.Delete(book);
+            File.Delete(shared);
+        }
+    }
+
+    [Fact]
+    public void Keeps_word_hyphens_when_asked()
+    {
+        var normalizer = new TextNormalizer(ReplacementDictionary.Empty, keepWordHyphens: true);
+
+        Assert.Equal("кое-что, что-то — да", normalizer.Normalize("кое-что, что-то — да"));
+    }
+
+    [Theory]
+    [InlineData("dictionary.txt", false, "т. е. что-то и т.д. Today", "то есть чт+о то и так далее. тудэй")]
+    [InlineData("dictionary-vosk.txt", true, "т. е. что-то, что то и т.д. Today", "то есть что-то, что-то и так далее. туд+эй")]
+    [InlineData("dictionary-vosk.txt", true, "уже чуть-чуть, 5 млн руб.", "уж+е чуть чуть, пять миллионов рублей.")]
+    [InlineData("dictionary.txt", false, "5 млн руб. и всё", "пять миллионов рублей и всё")]
+    public void Shipped_dictionaries_expand_abbreviations(string file, bool keepWordHyphens, string input, string expected)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "FbToAudio.App", file);
+        var normalizer = new TextNormalizer(ReplacementDictionary.LoadOrEmpty(path), keepWordHyphens);
+
+        Assert.Equal(expected, normalizer.Normalize(input));
     }
 }
 

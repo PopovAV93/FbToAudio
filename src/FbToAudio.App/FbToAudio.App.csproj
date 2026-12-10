@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <None Include="dictionary.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="dictionary-vosk.txt" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Assets\app.ico" />
     <None Remove="Assets\icon-source.jpg" />
   </ItemGroup>

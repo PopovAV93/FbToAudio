@@ -4,7 +4,7 @@
         xmlns:vm="clr-namespace:FbToAudio.App.ViewModels"
         Title="FB2 → аудио"
         Icon="Assets/app.ico"
-        Width="980" Height="760" MinWidth="1000" MinHeight="600"
+        Width="1180" Height="760" MinWidth="1180" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         AllowDrop="True" Drop="OnDrop">
   <Window.DataContext>
@@ -152,7 +152,11 @@
           <TextBox Grid.Row="0" Grid.Column="5" Text="{Binding BaseName, UpdateSourceTrigger=PropertyChanged}" />
           <StackPanel Grid.Row="0" Grid.Column="6" Orientation="Horizontal">
             <CheckBox Margin="12,0,0,0" VerticalAlignment="Center" Content="Пропускать готовые файлы" IsChecked="{Binding SkipExisting}" />
-            <Button Margin="8,0,0,0" Content="Словарь замен…" Command="{Binding EditDictionaryCommand}" />
+            <Button Margin="8,0,0,0" Content="Словарь замен…" Command="{Binding EditDictionaryCommand}"
+                    ToolTip="Открыть словарь замен выбранного движка" />
+            <Button Margin="8,0,0,0" Content="Слова без ударения…" Command="{Binding OpenUnstressedWordsCommand}"
+                    Visibility="{Binding IsVosk, Converter={StaticResource BoolToVisibility}}"
+                    ToolTip="Слова книги, которых нет в словаре Vosk. Поставьте в файле ударения и сохраните его" />
           </StackPanel>
 
           <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Папка вывода" />

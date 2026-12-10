@@ -1,11 +1,13 @@
 using System.IO;
+using FbToAudio.Core.Conversion;
 using FbToAudio.Silero;
 using FbToAudio.Vosk;
 
 namespace FbToAudio.App.Services;
 
 /// <summary>
-/// Portable layout: python\ (embeddable Python with torch), worker\, models\ and dictionary.txt next to the exe.
+/// Portable layout: python\ (embeddable Python with torch), worker\, models\ and the replacement dictionaries
+/// (dictionary.txt for Silero, dictionary-vosk.txt for Vosk) next to the exe.
 /// </summary>
 public static class AppPaths
 {
@@ -16,7 +18,20 @@ public static class AppPaths
 
     public static string SettingsFile => Path.Combine(UserDataDirectory, "settings.json");
 
-    public static string DictionaryFile => Path.Combine(BaseDirectory, "dictionary.txt");
+    public static string DictionaryFile(TtsEngineKind engine) =>
+        Path.Combine(BaseDirectory, engine == TtsEngineKind.Vosk ? "dictionary-vosk.txt" : "dictionary.txt");
+
+    /// <summary>Per-book stress marks for words Vosk does not know; kept in user data because the book folder may be read-only.</summary>
+    public static string UnstressedWordsFile(string bookPath)
+    {
+        var name = Path.GetFileName(bookPath);
+        foreach (var extension in new[] { ".zip", ".fb2" })
+        {
+            if (name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                name = name[..^extension.Length];
+        }
+        return Path.Combine(UserDataDirectory, "Слова без ударения", FileNamer.Sanitize(name) + ".txt");
+    }
 
     public static string WorkerScript => Path.Combine(BaseDirectory, "worker", "silero_worker.py");
 

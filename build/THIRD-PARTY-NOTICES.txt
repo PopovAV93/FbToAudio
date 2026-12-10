@@ -40,10 +40,14 @@ Non-commercial use only. For commercial licensing contact hello@silero.ai.
 Источник:  https://github.com/alphacep/vosk-tts
 Файл:      https://alphacephei.com/vosk/models/vosk-model-tts-ru-0.9-multi.zip
 Лицензия:  Apache License 2.0 — https://www.apache.org/licenses/LICENSE-2.0
-Голоса:    F01 — Tiflocomp Irina; F02 — обучен на голосе «Наташа» из датасета SOVA
-           (© Virtual Assistant, LLC); F03, M01, M02 — синтетические голоса.
-           В программе голоса называются так, как в config.json модели:
-           female_0, female_1, female_2, male_0, male_1.
+Голоса (имя в программе — голос в модели — источник):
+           Наталья — female_1 (F02) — голос «Наташа» из SOVA Dataset (TTS Natasha),
+                     © Virtual Assistant, LLC, CC BY 4.0 — https://github.com/sovaai/sova-dataset
+           Вера    — female_2 (F03) — синтетический голос
+           Олег    — male_0 (M01)   — синтетический голос
+           Павел   — male_1 (M02)   — синтетический голос
+           Голос female_0 (F01, Tiflocomp Irina, данные RHVoice) в выпускаемой сборке
+           недоступен: лицензия исходных записей не указана.
 
 ruBert-base (bert\ внутри модели) — © SberDevices, NLP core team;
   Apache License 2.0 — https://huggingface.co/ai-forever/ruBert-base

@@ -73,7 +73,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         ? $"Модель: {_modelVersion}"
         : $"Модель: {_modelVersion}. Вышла новая модель: {_newerModelVersion}.";
 
-    private bool IsVosk => Engine?.Kind == TtsEngineKind.Vosk;
+    public bool IsVosk => Engine?.Kind == TtsEngineKind.Vosk;
 
     public bool HasModel => IsVosk ? AppPaths.ExistingVoskModel is not null : AppPaths.ExistingModel is not null;
 
@@ -206,17 +206,26 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         [new(TtsEngineKind.Silero, "Silero"), new(TtsEngineKind.Vosk, "Vosk")];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsVosk))]
     private EngineOption _engine = null!;
 
     [ObservableProperty]
     private IReadOnlyList<string> _speakers = SileroEngine.DefaultSpeakers;
 
+    // Voices trained on data without a stated license are kept out of release builds.
+    private static readonly IReadOnlyList<string> VoskSpeakers = VoskEngine.Voices
+#if !DEBUG
+        .Where(v => !v.LicenseUnclear)
+#endif
+        .Select(v => v.Name)
+        .ToList();
+
     partial void OnEngineChanged(EngineOption value)
     {
         var vosk = value.Kind == TtsEngineKind.Vosk;
-        Speakers = vosk ? VoskEngine.DefaultSpeakers : SileroEngine.DefaultSpeakers;
+        Speakers = vosk ? VoskSpeakers : SileroEngine.DefaultSpeakers;
         var remembered = vosk ? _voskSpeaker : _sileroSpeaker;
-        Speaker = Speakers.Contains(remembered) ? remembered : vosk ? Speakers[0] : "kseniya";
+        Speaker = Speakers.Contains(remembered) ? remembered : vosk ? "Наталья" : "kseniya";
         RefreshModelLabel();
         ReleaseInactiveEngine();
     }
@@ -293,7 +302,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(TogglePreviewCommand), nameof(CancelCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(TogglePreviewCommand), nameof(CancelCommand), nameof(OpenUnstressedWordsCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -372,6 +381,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Status = $"Глав: {_book.Chapters.Count}";
         ConvertCommand.NotifyCanExecuteChanged();
         TogglePreviewCommand.NotifyCanExecuteChanged();
+        OpenUnstressedWordsCommand.NotifyCanExecuteChanged();
+
+        // Without the model installed the list is made when the user opens it and agrees to download.
+        if (IsVosk && HasModel)
+            _ = UpdateUnstressedWordsAsync();
     }
 
     [RelayCommand]
@@ -390,7 +404,49 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     [RelayCommand]
     private void EditDictionary() =>
-        Process.Start(new ProcessStartInfo(AppPaths.DictionaryFile) { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(AppPaths.DictionaryFile(Engine.Kind)) { UseShellExecute = true });
+
+    /// <summary>Opens the book's list of words without stress, making it first if needed.</summary>
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private async Task OpenUnstressedWordsAsync()
+    {
+        if (_book is null || !IsVosk)
+            return;
+
+        var path = AppPaths.UnstressedWordsFile(BookPath);
+        if (!File.Exists(path))
+        {
+            if (!await EnsureModelAsync())
+                return;
+            await UpdateUnstressedWordsAsync();
+            if (!File.Exists(path))
+                return;
+        }
+        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+    }
+
+    /// <summary>Appends words of the whole book that Vosk would read without stress to the book's list.</summary>
+    private async Task UpdateUnstressedWordsAsync()
+    {
+        if (_book is null || IsBusy)
+            return;
+
+        var book = _book;
+        var path = AppPaths.UnstressedWordsFile(BookPath);
+        await RunAsync("Поиск слов без ударения…", async (engine, builder, token) =>
+        {
+            var phrases = await Task.Run(() => book.Chapters
+                .SelectMany(c => builder.Build(c))
+                .Select(s => s.Text)
+                .OfType<string>()
+                .ToList(), token);
+            Status = "Поиск слов без ударения…";
+            var words = await ((VoskEngine)engine).FindUnstressedWordsAsync(phrases, token);
+            var added = await Task.Run(() => UnstressedWordsFile.Update(path, book.Title, words), token);
+            Status = $"Глав: {book.Chapters.Count}. Слов без ударения: {words.Count}"
+                     + (added > 0 && added < words.Count ? $", новых: {added}" : "");
+        });
+    }
 
     [RelayCommand]
     private void OpenOutputFolder()
@@ -505,8 +561,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _cancellation = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
         try
         {
+            var kind = Engine.Kind;
             var engine = await GetEngineAsync(_cancellation.Token);
-            var builder = new SegmentBuilder(new TextNormalizer(ReplacementDictionary.LoadOrEmpty(AppPaths.DictionaryFile)));
+            // The book's stress marks go first so they override the shared dictionary.
+            var dictionary = ReplacementDictionary.LoadOrEmpty(
+                HasBook ? [AppPaths.UnstressedWordsFile(BookPath), AppPaths.DictionaryFile(kind)] : [AppPaths.DictionaryFile(kind)]);
+            var builder = new SegmentBuilder(new TextNormalizer(dictionary, keepWordHyphens: kind == TtsEngineKind.Vosk));
             await action(engine, builder, _cancellation.Token);
         }
         catch (OperationCanceledException)

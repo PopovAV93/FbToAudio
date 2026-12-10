@@ -10,10 +10,12 @@ public sealed class ReplacementDictionary
 {
     private readonly List<(Regex Pattern, string Replacement)> _entries;
 
+    /// <summary>The first entry for a word wins; entries that replace a word with itself are skipped.</summary>
     public ReplacementDictionary(IEnumerable<KeyValuePair<string, string>> entries)
     {
         _entries = entries
-            .Where(e => e.Key.Length > 0)
+            .Where(e => e.Key.Length > 0 && !e.Key.Equals(e.Value, StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(e => e.Key, StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(e => e.Key.Length)
             .Select(e => (new Regex($@"(?<![\p{{L}}+]){Regex.Escape(e.Key)}(?![\p{{L}}])", RegexOptions.IgnoreCase), e.Value))
             .ToList();
@@ -23,7 +25,17 @@ public sealed class ReplacementDictionary
 
     public int Count => _entries.Count;
 
-    public static ReplacementDictionary Parse(string content)
+    public static ReplacementDictionary Parse(string content) => new(ParseEntries(content));
+
+    /// <summary>Missing files are skipped; for a word listed in several files the earlier file wins.</summary>
+    public static ReplacementDictionary LoadOrEmpty(params IEnumerable<string> paths) =>
+        new(paths.Where(File.Exists).SelectMany(p => ParseEntries(File.ReadAllText(p))).ToList());
+
+    /// <summary>Lowercase words that already have an entry, including ones replaced with themselves.</summary>
+    public static IReadOnlySet<string> ParseKeys(string content) =>
+        ParseEntries(content).Select(e => e.Key.ToLowerInvariant()).ToHashSet();
+
+    private static List<KeyValuePair<string, string>> ParseEntries(string content)
     {
         var entries = new List<KeyValuePair<string, string>>();
         foreach (var rawLine in content.Split('\n'))
@@ -38,11 +50,8 @@ public sealed class ReplacementDictionary
 
             entries.Add(new(line[..separator].Trim(), line[(separator + 1)..].Trim()));
         }
-        return new ReplacementDictionary(entries);
+        return entries;
     }
-
-    public static ReplacementDictionary LoadOrEmpty(string path) =>
-        File.Exists(path) ? Parse(File.ReadAllText(path)) : Empty;
 
     public string Apply(string text)
     {

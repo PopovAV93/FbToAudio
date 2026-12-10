@@ -50,7 +50,7 @@ public class VoskModelTests
             var progress = new List<double>();
             await engine.SynthesizeAsync(
                 [SpeechSegment.Speak("Привет, мир."), SpeechSegment.Pause(500), SpeechSegment.Speak("Как дела?")],
-                new VoiceSettings("male_0", SpeechRate.Medium), wav, new SyncProgress(progress), CancellationToken.None);
+                new VoiceSettings("Олег", SpeechRate.Medium), wav, new SyncProgress(progress), CancellationToken.None);
 
             var bytes = await File.ReadAllBytesAsync(wav);
             Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
@@ -76,7 +76,7 @@ public class VoskModelTests
         var segments = Enumerable.Range(0, 50).Select(_ => SpeechSegment.Speak("Длинная фраза, чтобы синтез точно не успел закончиться.")).ToList();
         try
         {
-            var task = engine.SynthesizeAsync(segments, new VoiceSettings("female_0", SpeechRate.Medium), wav,
+            var task = engine.SynthesizeAsync(segments, new VoiceSettings("Наталья", SpeechRate.Medium), wav,
                 new SyncProgress([], () => cancellation.Cancel()), cancellation.Token);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
         }
@@ -84,6 +84,66 @@ public class VoskModelTests
         {
             File.Delete(wav);
         }
+    }
+
+    [SkippableFact]
+    public async Task Engine_FindsUnstressedWordsByFrequency()
+    {
+        Skip.If(ModelDirectory is null, "Vosk model is not installed");
+        await using var engine = new VoskEngine(new VoskOptions(ModelDirectory!));
+
+        var words = await engine.FindUnstressedWordsAsync(
+            ["Крамбулон увидел фырзяблика.", "— Фырзяблик! — крикнул крамбулон, и фырзяблик обернулся."], CancellationToken.None);
+
+        Assert.Equal([new("крамбулон", 2), new("фырзяблик", 2), new("фырзяблика", 1)],
+            words.OrderBy(w => w.Key, StringComparer.Ordinal));
+        Assert.Equal(2, words[0].Value);
+    }
+
+    [SkippableFact]
+    public void Lookup_UsesDictionaryForHyphenatedWordsAndSplitsUnknownOnes()
+    {
+        Skip.If(ModelDirectory is null, "Vosk model is not installed");
+
+        Assert.Equal("sh t o1 t o0", Model.Value.Lookup("что-то"));
+        Assert.Equal($"{Model.Value.Lookup("кремово")} {Model.Value.Lookup("голубой")}", Model.Value.Lookup("кремово-голубой"));
+        Assert.Null(Model.Value.Lookup("неслово"));
+    }
+
+    [SkippableTheory]
+    [InlineData("голубой", false)]
+    [InlineData("кремово-голубой", false)]
+    [InlineData("уж+е", false)]
+    [InlineData("кот", false)]
+    [InlineData("крамбулон", true)]
+    [InlineData("квиддич-крамбулон", true)]
+    public void LacksStress_FindsMultisyllableWordsMissingFromDictionary(string word, bool expected)
+    {
+        Skip.If(ModelDirectory is null, "Vosk model is not installed");
+
+        Assert.Equal(expected, Model.Value.LacksStress(word));
+    }
+
+    [SkippableFact]
+    public void ShippedDictionary_LeavesNoWordsWithoutStress()
+    {
+        Skip.If(ModelDirectory is null, "Vosk model is not installed");
+        var path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "FbToAudio.App", "dictionary-vosk.txt");
+
+        var replacements = File.ReadLines(path)
+            .Where(l => !l.TrimStart().StartsWith('#') && l.Contains('='))
+            .Select(l => l[(l.IndexOf('=') + 1)..]);
+
+        var unstressed = replacements.SelectMany(VoskPhonemizer.Words).Where(Model.Value.LacksStress).ToArray();
+        Assert.Equal([], unstressed);
+    }
+
+    [SkippableFact]
+    public void Voices_CoverEveryModelSpeaker()
+    {
+        Skip.If(ModelDirectory is null, "Vosk model is not installed");
+
+        Assert.Equal(Model.Value.Speakers.Order(), VoskEngine.Voices.Select(v => v.SpeakerId).Order());
     }
 
     private sealed class SyncProgress(List<double> values, Action? onReport = null) : IProgress<double>

@@ -133,7 +133,26 @@ public sealed class VoskModel : IDisposable
         return dictionary;
     }
 
-    public string? Lookup(string word) => _dictionary.GetValueOrDefault(word);
+    /// <summary>A hyphenated word missing from the dictionary is read part by part so each part keeps its stress.</summary>
+    public string? Lookup(string word)
+    {
+        if (_dictionary.TryGetValue(word, out var phonemes) || !word.Contains('-'))
+            return phonemes;
+
+        var parts = word.Split('-', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 1
+            ? string.Join(" ", parts.Select(p => _dictionary.GetValueOrDefault(p) ?? VoskPhonemizer.Convert(p)))
+            : null;
+    }
+
+    /// <summary>
+    /// True if the word would be read without stress: it has no "+", is not in the dictionary and
+    /// has a part of several syllables that is not there either.
+    /// </summary>
+    public bool LacksStress(string word) =>
+        !word.Contains('+') && !_dictionary.ContainsKey(word)
+        && word.Split('-', StringSplitOptions.RemoveEmptyEntries)
+            .Any(p => !_dictionary.ContainsKey(p) && p.Count(c => "аеёиоуыэюя".Contains(c)) > 1);
 
     /// <summary>Synthesizes one phrase into 16-bit samples at <see cref="SampleRate"/>.</summary>
     /// <param name="speechRate">1 is normal; larger is faster.</param>
