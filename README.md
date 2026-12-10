@@ -2,7 +2,7 @@
 
 Десктопный конвертер книг FB2 в аудиофайлы по главам. Озвучка — Silero TTS v5.6 (русский, 5 голосов), локально на процессоре.
 
-Версия 1.0.0.2. Автор — Антон Попов (Anton Popov). Только для некоммерческого использования, см. [LICENSE.txt](LICENSE.txt).
+Версия 1.0.0.3. Автор — Антон Попов (Anton Popov). Только для некоммерческого использования, см. [LICENSE.txt](LICENSE.txt).
 
 Номер версии задаётся одной строкой `<Version>` в `Directory.Build.props` и попадает в свойства exe и в окно программы.
 
@@ -26,7 +26,11 @@ src/FbToAudio.Silero   C#-клиент и Python-воркер (worker/silero_wor
 src/FbToAudio.App      WPF-интерфейс, MP3 (NAudio + Media Foundation), теги (TagLibSharp)
 tests/FbToAudio.Tests  xUnit
 build/publish.ps1      сборка переносимой папки
+build/                 THIRD-PARTY-NOTICES.txt, licenses/, list_python_licenses.py — лицензии для сборки
 ```
+
+Иконка приложения — `src/FbToAudio.App/Assets/app.ico` (размеры 16–256 px), исходная картинка лежит рядом
+в `icon-source.jpg`. Иконка встроена в exe и показывается в заголовке окна.
 
 Модель Silero распространяется как `torch.package` с Python-кодом внутри, поэтому синтез идёт в отдельном
 процессе Python. Приложение запускает его при первом прослушивании или конвертации и общается построчным
@@ -59,7 +63,11 @@ powershell -ExecutionPolicy Bypass -File build\publish.ps1 -Zip
 - `models\v5_6_ru.pt` — модель Silero (≈140 МБ);
 - `worker\silero_worker.py`, `dictionary.txt`;
 - `LICENSE.txt` — автор и лицензия программы (только некоммерческое использование);
-- `THIRD-PARTY-NOTICES.txt` — авторство и лицензия модели Silero (обязательны при передаче архива).
+- `THIRD-PARTY-NOTICES.txt` — сторонние компоненты и их лицензии: модель Silero, .NET, NuGet-пакеты, Python,
+  библиотеки MSVC и список Python-пакетов, который скрипт составляет по факту установки;
+- `licenses\` — полные тексты лицензий, которые нужно прикладывать (LGPL-2.1 для TagLibSharp).
+
+Эти файлы обязательны при передаче архива.
 
 Папку или `FbToAudio.zip` можно скопировать на другой компьютер: устанавливать ничего не нужно.
 Размер — около 1 ГБ, большую часть занимает torch.

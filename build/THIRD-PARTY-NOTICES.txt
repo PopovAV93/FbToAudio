@@ -1,8 +1,17 @@
 FbToAudio — сторонние компоненты / Third-party notices
 =======================================================
 
-Модель синтеза речи Silero TTS (models\v5_6_ru.pt)
---------------------------------------------------
+Программа FbToAudio: © 2026 Антон Попов (Anton Popov), только некоммерческое
+использование — см. LICENSE.txt. Ниже перечислены сторонние компоненты, которые
+входят в переносимую сборку, и их лицензии. Права на них принадлежат их авторам.
+
+The FbToAudio application is © 2026 Anton Popov, non-commercial use only (LICENSE.txt).
+Third-party components shipped with the portable build are listed below; they remain
+the property of their respective authors and are used under their own licenses.
+
+
+1. Модель синтеза речи Silero TTS (models\v5_6_ru.pt)
+-----------------------------------------------------
 
 Модель:    Silero TTS v5.6, русский язык (v5_6_ru)
 Автор:     Silero Team, ООО «СИЛЕРО» — https://silero.ai
@@ -18,3 +27,60 @@ FbToAudio — сторонние компоненты / Third-party notices
 
 The Silero TTS model is redistributed unmodified under CC BY-NC-SA 4.0.
 Non-commercial use only. For commercial licensing contact hello@silero.ai.
+
+
+2. .NET (среда выполнения, входит в сборку)
+-------------------------------------------
+
+.NET Runtime, Windows Desktop (WPF), msquic.dll
+© .NET Foundation and Contributors; © Microsoft Corporation
+Лицензия:  MIT — https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+Сторонние компоненты .NET:
+           https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT
+           https://github.com/dotnet/wpf/blob/main/THIRD-PARTY-NOTICES.TXT
+
+
+3. Библиотеки .NET (NuGet)
+--------------------------
+
+CommunityToolkit.Mvvm 8.4.0
+  © .NET Foundation and Contributors
+  MIT — https://github.com/CommunityToolkit/dotnet
+
+Humanizer 3.0.10 (Humanizer.Core, Humanizer.Core.ru)
+  © .NET Foundation and Contributors (Claire Novotny, Mehdi Khalili)
+  MIT — https://github.com/Humanizr/Humanizer
+
+NAudio 2.2.1 (NAudio, NAudio.Core, NAudio.Asio, NAudio.Midi, NAudio.Wasapi,
+NAudio.WinForms, NAudio.WinMM)
+  © Mark Heath & Contributors
+  MIT — https://github.com/naudio/NAudio
+
+TagLibSharp 2.3.0
+  © Brian Nickel, Gabriel Burt, Stephen Shaw и другие участники
+  GNU Lesser General Public License 2.1 (LGPL-2.1-only) — текст: licenses\LGPL-2.1.txt
+  Исходный код: https://github.com/mono/taglib-sharp
+  Библиотека не изменялась и подключается отдельным файлом TagLibSharp.dll; её можно
+  заменить совместимой версией. / Used unmodified as a separate, replaceable DLL.
+
+
+4. Python (python\)
+-------------------
+
+Python 3.15 (embeddable package), © Python Software Foundation
+Лицензия:  PSF License Agreement — python\LICENSE.txt
+           В том же файле — лицензии библиотек, входящих в Python
+           (OpenSSL, libffi, SQLite, bzip2, zlib и др.).
+
+Microsoft Visual C++ Runtime (python\msvcp140*.dll, vcruntime140*.dll, concrt140.dll)
+  © Microsoft Corporation. Распространяемые файлы Visual C++ Redistributable,
+  передаются в неизменном виде по условиям лицензии Microsoft Visual Studio.
+
+
+5. Python-пакеты (python\Lib\site-packages)
+-------------------------------------------
+
+PyTorch (torch) — © Meta Platforms, Inc. и участники; BSD-3-Clause и лицензии встроенных
+компонентов. NumPy — © NumPy Developers; BSD-3-Clause и др.
+Полные тексты лицензий каждого пакета лежат в python\Lib\site-packages\<пакет>.dist-info.
+Список пакетов этой сборки (создаётся автоматически при сборке):

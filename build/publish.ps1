@@ -33,8 +33,10 @@ Invoke-Checked "dotnet" @("publish", (Join-Path $root "src\FbToAudio.App\FbToAud
     "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-o", $Output)
 
 # CC BY-NC-SA requires attribution and the license reference wherever the Silero model is redistributed.
-Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") $Output -Force
+$notices = Join-Path $Output "THIRD-PARTY-NOTICES.txt"
+Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") $notices -Force
 Copy-Item (Join-Path $root "LICENSE.txt") $Output -Force
+Copy-Item (Join-Path $PSScriptRoot "licenses") $Output -Recurse -Force
 
 $python = Join-Path $Output "python"
 $pythonExe = Join-Path $python "python.exe"
@@ -72,6 +74,9 @@ foreach ($dll in "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime1
 
 Write-Host "== Checking that torch loads"
 Invoke-Checked $pythonExe @("-c", "import torch, numpy; print('torch', torch.__version__)")
+
+Write-Host "== Listing Python package licenses"
+Invoke-Checked $pythonExe @("-X", "utf8", (Join-Path $PSScriptRoot "list_python_licenses.py"), $notices)
 
 if (-not $SkipModel) {
     $models = Join-Path $Output "models"

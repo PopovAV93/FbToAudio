@@ -8,6 +8,7 @@
     <AssemblyName>FbToAudio</AssemblyName>
     <RootNamespace>FbToAudio.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,6 +24,8 @@
 
   <ItemGroup>
     <None Include="dictionary.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Resource Include="Assets\app.ico" />
+    <None Remove="Assets\icon-source.jpg" />
   </ItemGroup>
 
 </Project>
