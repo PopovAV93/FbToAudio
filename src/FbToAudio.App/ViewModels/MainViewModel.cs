@@ -21,6 +21,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private const string PreviewFallbackText = "Утро выдалось туманным, и старый замок на холме едва угадывался сквозь белую пелену.";
 
     private readonly MediaPlayer _player = new();
+    private readonly CancellationTokenSource _shutdown = new();
+    private Task _activeWork = Task.CompletedTask;
     private AppSettings _settings = SettingsStore.Load();
     private SileroEngine? _engine;
     private CancellationTokenSource? _cancellation;
@@ -83,7 +85,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                     case ModelPromptChoice.Download:
                         try
                         {
-                            await DownloadModelAsync(CancellationToken.None);
+                            await DownloadModelAsync(_shutdown.Token);
                             RefreshModelLabel();
                             return true;
                         }
@@ -132,7 +134,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             return;
         try
         {
-            var newer = await ModelCatalog.FindNewerDisplayVersionAsync(CancellationToken.None);
+            var newer = await ModelCatalog.FindNewerDisplayVersionAsync(_shutdown.Token);
             if (newer is null)
                 return;
             _newerModelVersion = newer;
@@ -398,7 +400,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         OverallProgress = 0;
         _warnings = 0;
         Status = startStatus;
-        _cancellation = new CancellationTokenSource();
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _activeWork = done.Task;
+        _cancellation = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
         try
         {
             var engine = await GetEngineAsync(_cancellation.Token);
@@ -429,6 +433,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             }
             IsConverting = false;
             IsBusy = false;
+            done.TrySetResult();
         }
     }
 
@@ -450,7 +455,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private async Task DownloadModelAsync(CancellationToken token)
     {
         Status = "Загрузка модели Silero (≈140 МБ)…";
-        await ModelDownloader.DownloadAsync(AppPaths.DownloadedModel, new Progress<double>(p => OverallProgress = p), token);
+        var download = ModelDownloader.DownloadAsync(AppPaths.DownloadedModel, new Progress<double>(p => OverallProgress = p), token);
+        _activeWork = download;
+        await download;
         OverallProgress = 0;
     }
 
@@ -537,13 +544,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _isShuttingDown = true;
-        try
-        {
-            _cancellation?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-        }
+        _shutdown.Cancel();
+
+        // Let cancelled work unwind (it deletes its partial files) before the worker is stopped.
+        await Task.WhenAny(_activeWork, Task.Delay(TimeSpan.FromSeconds(5)));
 
         if (_engine is not null)
         {

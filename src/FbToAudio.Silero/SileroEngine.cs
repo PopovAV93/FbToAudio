@@ -230,9 +230,13 @@ public sealed class SileroEngine(SileroOptions options) : ITtsEngine, IAsyncDisp
         try
         {
             if (!process.HasExited)
+            {
                 process.Kill(entireProcessTree: true);
+                // Kill is asynchronous; the worker holds the output wav open until it is really gone.
+                process.WaitForExit(TimeSpan.FromSeconds(3));
+            }
         }
-        catch (InvalidOperationException)
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
         }
     }
