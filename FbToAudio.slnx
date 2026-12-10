@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FbToAudio.Core/FbToAudio.Core.csproj" />
+    <Project Path="src/FbToAudio.Silero/FbToAudio.Silero.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FbToAudio.Tests/FbToAudio.Tests.csproj" />
+  </Folder>
+</Solution>

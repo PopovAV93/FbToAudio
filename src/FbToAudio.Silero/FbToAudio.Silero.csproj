@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FbToAudio.Core\FbToAudio.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="worker\silero_worker.py" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
