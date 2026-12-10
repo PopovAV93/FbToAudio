@@ -27,6 +27,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private Book? _book;
     private string? _previewFile;
     private int _warnings;
+    private bool _isShuttingDown;
+    private bool _inStopPlayback;
 
     public MainViewModel()
     {
@@ -36,12 +38,110 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Mp3Bitrate = _settings.Mp3BitrateKbps;
         SkipExisting = _settings.SkipExisting;
         Status = "Выберите файл FB2";
-        _player.MediaEnded += (_, _) => StopPlayback();
-        _player.MediaFailed += (_, e) =>
+        _player.MediaEnded += (_, _) => RunOnPlayerThread(StopPlayback);
+        _player.MediaFailed += (_, e) => RunOnPlayerThread(() =>
         {
             StopPlayback();
             Status = $"Не удалось воспроизвести образец: {e.ErrorException.Message}";
-        };
+        });
+        RefreshModelLabel();
+    }
+
+    private string _modelVersion = "—";
+    private string? _newerModelVersion;
+
+    public string ModelStatusLine => _newerModelVersion is null
+        ? $"Модель: {_modelVersion}"
+        : $"Модель: {_modelVersion}. Вышла новая модель: {_newerModelVersion}.";
+
+    public void RefreshModelLabel()
+    {
+        _modelVersion = AppPaths.ExistingModel is null ? "—" : ModelCatalog.CurrentDisplayVersion;
+        OnPropertyChanged(nameof(ModelStatusLine));
+    }
+
+    /// <summary>Asks to download or pick a model when none is installed. Returns false if the user declines.</summary>
+    public async Task<bool> EnsureModelAsync()
+    {
+        if (_isShuttingDown)
+            return false;
+        if (AppPaths.ExistingModel is not null)
+        {
+            RefreshModelLabel();
+            return true;
+        }
+
+        IsBusy = true;
+        try
+        {
+            while (!_isShuttingDown)
+            {
+                switch (ModelPromptWindow.Ask(Application.Current.MainWindow))
+                {
+                    case ModelPromptChoice.Cancel:
+                        return false;
+                    case ModelPromptChoice.Download:
+                        try
+                        {
+                            await DownloadModelAsync(CancellationToken.None);
+                            RefreshModelLabel();
+                            return true;
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            return false;
+                        }
+                        catch (Exception e) when (e is SileroException or IOException or HttpRequestException or UnauthorizedAccessException)
+                        {
+                            MessageBox.Show(e.Message, "Модель Silero", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                        break;
+                    case ModelPromptChoice.Browse:
+                        var dialog = new OpenFileDialog
+                        {
+                            Title = "Файл модели Silero",
+                            Filter = "Модель Silero (*.pt)|*.pt|Все файлы (*.*)|*.*",
+                        };
+                        if (dialog.ShowDialog() != true)
+                            break;
+                        try
+                        {
+                            AppPaths.InstallLocalModel(dialog.FileName);
+                            RefreshModelLabel();
+                            return true;
+                        }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FileNotFoundException)
+                        {
+                            MessageBox.Show(e.Message, "Модель Silero", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                        break;
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task LookForNewerModelAsync()
+    {
+        if (AppPaths.ExistingModel is null)
+            return;
+        try
+        {
+            var newer = await ModelCatalog.FindNewerDisplayVersionAsync(CancellationToken.None);
+            if (newer is null)
+                return;
+            _newerModelVersion = newer;
+            OnPropertyChanged(nameof(ModelStatusLine));
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+        }
     }
 
     public ObservableCollection<ChapterItem> Chapters { get; } = [];
@@ -93,6 +193,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [NotifyPropertyChangedFor(nameof(IsIdle))]
     [NotifyCanExecuteChangedFor(nameof(ConvertCommand), nameof(TogglePreviewCommand), nameof(CancelCommand))]
     private bool _isBusy;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotConverting))]
+    private bool _isConverting;
+
+    public bool IsNotConverting => !IsConverting;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPreviewActive))]
@@ -206,6 +312,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             return;
         }
 
+        if (!await EnsureModelAsync())
+            return;
+
         IsPreviewSynthesizing = true;
         try
         {
@@ -248,6 +357,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             return;
         }
 
+        if (!await EnsureModelAsync())
+            return;
+
         SaveSettings();
         var book = _book;
         await RunAsync("Подготовка…", async (engine, builder, token) =>
@@ -267,7 +379,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             var skipped = results.Count(r => r.Outcome == ChapterOutcome.SkippedExisting);
             Status = $"Готово за {watch.Elapsed:h\\:mm\\:ss}: создано {created}, пропущено готовых {skipped}"
                 + (_warnings > 0 ? $", не озвучено фрагментов: {_warnings}" : "");
-        });
+        }, converting: true);
     }
 
     [RelayCommand(CanExecute = nameof(IsBusy))]
@@ -275,9 +387,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private bool CanRun() => !IsBusy && _book is not null;
 
-    private async Task RunAsync(string startStatus, Func<SileroEngine, SegmentBuilder, CancellationToken, Task> action)
+    private async Task RunAsync(
+        string startStatus,
+        Func<SileroEngine, SegmentBuilder, CancellationToken, Task> action,
+        bool converting = false)
     {
         IsBusy = true;
+        IsConverting = converting;
         ChapterProgress = 0;
         OverallProgress = 0;
         _warnings = 0;
@@ -296,12 +412,22 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         catch (Exception e) when (e is SileroException or IOException or HttpRequestException or InvalidOperationException or UnauthorizedAccessException)
         {
             Status = "Ошибка";
-            MessageBox.Show(e.Message, "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (!_isShuttingDown)
+                MessageBox.Show(e.Message, "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
-            _cancellation.Dispose();
+            var cancellation = _cancellation;
             _cancellation = null;
+            try
+            {
+                // Cancel() may resume this method inline; disposing the source from that stack throws.
+                cancellation?.Dispose();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            IsConverting = false;
             IsBusy = false;
         }
     }
@@ -311,7 +437,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (_engine is not null)
             return _engine;
 
-        var model = AppPaths.ExistingModel ?? await DownloadModelAsync(token);
+        var model = AppPaths.ExistingModel ?? throw new InvalidOperationException("Модель Silero не найдена");
         var engine = new SileroEngine(new SileroOptions(AppPaths.Python(_settings.PythonPath), AppPaths.WorkerScript, model));
         engine.Warning += _ => Interlocked.Increment(ref _warnings);
 
@@ -321,18 +447,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         return engine;
     }
 
-    private async Task<string> DownloadModelAsync(CancellationToken token)
+    private async Task DownloadModelAsync(CancellationToken token)
     {
-        var answer = MessageBox.Show(
-            $"Модель Silero не найдена. Скачать её (около 140 МБ)?\n\n{ModelDownloader.ModelUri}",
-            "Модель Silero", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.Yes)
-            throw new OperationCanceledException();
-
         Status = "Загрузка модели Silero (≈140 МБ)…";
         await ModelDownloader.DownloadAsync(AppPaths.DownloadedModel, new Progress<double>(p => OverallProgress = p), token);
         OverallProgress = 0;
-        return AppPaths.DownloadedModel;
     }
 
     private VoiceSettings CurrentVoice() => new(Speaker, Rate.Rate);
@@ -365,11 +484,39 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         SettingsStore.Save(_settings);
     }
 
+    private void RunOnPlayerThread(Action action)
+    {
+        if (_player.Dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        try
+        {
+            _player.Dispatcher.BeginInvoke(action);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
     public void StopPlayback()
     {
-        _player.Close();
-        IsPreviewPlaying = false;
-        DeletePreviewFile();
+        if (_inStopPlayback)
+            return;
+
+        _inStopPlayback = true;
+        try
+        {
+            _player.Close();
+            IsPreviewPlaying = false;
+            DeletePreviewFile();
+        }
+        finally
+        {
+            _inStopPlayback = false;
+        }
     }
 
     private void DeletePreviewFile()
@@ -386,11 +533,23 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _previewFile = null;
     }
 
-    /// <summary>Stops the Silero worker; safe to call off the UI thread.</summary>
+    /// <summary>Cancels in-flight work and stops the Silero worker. Call on the UI thread: cancellation resumes playback code that touches <see cref="MediaPlayer"/>.</summary>
     public async ValueTask DisposeAsync()
     {
-        _cancellation?.Cancel();
+        _isShuttingDown = true;
+        try
+        {
+            _cancellation?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
         if (_engine is not null)
-            await _engine.DisposeAsync();
+        {
+            var engine = _engine;
+            _engine = null;
+            await engine.DisposeAsync();
+        }
     }
 }

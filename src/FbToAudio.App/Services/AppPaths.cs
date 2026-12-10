@@ -26,6 +26,17 @@ public static class AppPaths
     public static string? ExistingModel =>
         File.Exists(BundledModel) ? BundledModel : File.Exists(DownloadedModel) ? DownloadedModel : null;
 
+    /// <summary>Copies a user-picked model into the standard download location.</summary>
+    public static void InstallLocalModel(string sourcePath)
+    {
+        if (!File.Exists(sourcePath))
+            throw new FileNotFoundException("Файл модели не найден.", sourcePath);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(DownloadedModel)!);
+        if (!Path.GetFullPath(sourcePath).Equals(Path.GetFullPath(DownloadedModel), StringComparison.OrdinalIgnoreCase))
+            File.Copy(sourcePath, DownloadedModel, overwrite: true);
+    }
+
     public static string Python(string? configured)
     {
         if (!string.IsNullOrWhiteSpace(configured))
