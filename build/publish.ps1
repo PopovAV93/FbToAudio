@@ -109,6 +109,12 @@ if ($IncludeVoskModel) {
         Write-Host "== Unpacking Vosk model"
         Expand-Archive -Path $voskZip -DestinationPath (Join-Path $Output "models") -Force
     }
+    $int8 = Join-Path $voskTarget "bert\model.int8.onnx"
+    $made = Join-Path $PSScriptRoot "..\samples\bert-int8\bert.int8.onnx"
+    if ((Test-Path $made) -and -not (Test-Path $int8)) {
+        Write-Host "== Copying int8 BERT"
+        Copy-Item $made $int8
+    }
 }
 
 $sizeMb = [math]::Round((Get-ChildItem $Output -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)

@@ -54,11 +54,24 @@ public sealed class VoskModel : IDisposable
     public static bool IsModelDirectory(string directory) =>
         RequiredFiles.All(f => File.Exists(Path.Combine(directory, f)));
 
-    public static VoskModel Load(string directory, int threads, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// bert\model.int8.onnx when it sits next to the original, otherwise bert\model.onnx.
+    /// The int8 copy is the same ruBERT with weights quantized; listening samples showed almost no change.
+    /// </summary>
+    public static string BertModelFile(string directory)
+    {
+        var quantized = Path.Combine(directory, "bert", "model.int8.onnx");
+        return File.Exists(quantized) ? quantized : Path.Combine(directory, "bert", "model.onnx");
+    }
+
+    /// <param name="bertModelPath">Replaces bert\model.onnx, for example with an int8 copy. The tokenizer stays the model's own.</param>
+    public static VoskModel Load(string directory, int threads, CancellationToken cancellationToken = default, string? bertModelPath = null)
     {
         var missing = RequiredFiles.FirstOrDefault(f => !File.Exists(Path.Combine(directory, f)));
         if (missing is not null)
             throw new VoskException($"В папке модели Vosk нет файла {missing}: {directory}");
+        if (bertModelPath is not null && !File.Exists(bertModelPath))
+            throw new VoskException($"Файл BERT не найден: {bertModelPath}");
 
         using var config = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "config.json")));
         var root = config.RootElement;
@@ -87,7 +100,7 @@ public sealed class VoskModel : IDisposable
         try
         {
             acoustic = new InferenceSession(Path.Combine(directory, "model.onnx"), options);
-            var bert = new InferenceSession(Path.Combine(directory, "bert", "model.onnx"), options);
+            var bert = new InferenceSession(bertModelPath ?? BertModelFile(directory), options);
             return new VoskModel(acoustic, bert, tokenizer, vocabulary, dictionary, phonemeIds, speakers, sampleRate,
                 inference.TryGetProperty("noise_level", out var noise) ? noise.GetSingle() : 0.8f,
                 inference.TryGetProperty("duration_noise_level", out var duration) ? duration.GetSingle() : 0.8f);
