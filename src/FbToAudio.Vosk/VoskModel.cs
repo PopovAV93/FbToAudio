@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
@@ -21,21 +20,21 @@ public sealed class VoskModel : IDisposable
     private readonly InferenceSession _bert;
     private readonly BertTokenizer _tokenizer;
     private readonly string[] _vocabulary;
-    private readonly Dictionary<string, string> _dictionary;
+    private readonly VoskLexicon _lexicon;
     private readonly Dictionary<string, long> _phonemeIds;
     private readonly float _noiseLevel;
     private readonly float _durationNoiseLevel;
 
     private VoskModel(
         InferenceSession acoustic, InferenceSession bert, BertTokenizer tokenizer, string[] vocabulary,
-        Dictionary<string, string> dictionary, Dictionary<string, long> phonemeIds, IReadOnlyList<string> speakers,
+        VoskLexicon lexicon, Dictionary<string, long> phonemeIds, IReadOnlyList<string> speakers,
         int sampleRate, float noiseLevel, float durationNoiseLevel)
     {
         _acoustic = acoustic;
         _bert = bert;
         _tokenizer = tokenizer;
         _vocabulary = vocabulary;
-        _dictionary = dictionary;
+        _lexicon = lexicon;
         _phonemeIds = phonemeIds;
         Speakers = speakers;
         SampleRate = sampleRate;
@@ -91,7 +90,7 @@ public sealed class VoskModel : IDisposable
         var inference = root.GetProperty("inference");
         var sampleRate = root.GetProperty("audio").GetProperty("sample_rate").GetInt32();
 
-        var dictionary = LoadDictionary(Path.Combine(directory, "dictionary"), cancellationToken);
+        var lexicon = VoskLexicon.Open(Path.Combine(directory, "dictionary"), cancellationToken);
         var vocabularyPath = Path.Combine(directory, "bert", "vocab.txt");
         var vocabulary = File.ReadAllLines(vocabularyPath);
         var tokenizer = BertTokenizer.Create(vocabularyPath, new BertOptions
@@ -107,60 +106,34 @@ public sealed class VoskModel : IDisposable
         {
             acoustic = new InferenceSession(Path.Combine(directory, "model.onnx"), options);
             var bert = new InferenceSession(bertModelPath ?? BertModelFile(directory), options);
-            return new VoskModel(acoustic, bert, tokenizer, vocabulary, dictionary, phonemeIds, speakers, sampleRate,
+            return new VoskModel(acoustic, bert, tokenizer, vocabulary, lexicon, phonemeIds, speakers, sampleRate,
                 inference.TryGetProperty("noise_level", out var noise) ? noise.GetSingle() : 0.8f,
                 inference.TryGetProperty("duration_noise_level", out var duration) ? duration.GetSingle() : 0.8f);
         }
         catch (OnnxRuntimeException e)
         {
             acoustic?.Dispose();
+            lexicon.Dispose();
             throw new VoskException($"Не удалось загрузить модель Vosk из {directory}: {e.Message}");
         }
         catch
         {
             acoustic?.Dispose();
+            lexicon.Dispose();
             throw;
         }
-    }
-
-    /// <summary>Keeps the most probable pronunciation of each word, as vosk-tts does.</summary>
-    private static Dictionary<string, string> LoadDictionary(string path, CancellationToken cancellationToken)
-    {
-        var dictionary = new Dictionary<string, string>(StringComparer.Ordinal);
-        var probabilities = new Dictionary<string, double>(StringComparer.Ordinal);
-        var count = 0;
-        foreach (var line in File.ReadLines(path))
-        {
-            if ((++count & 0xFFFF) == 0)
-                cancellationToken.ThrowIfCancellationRequested();
-
-            var span = line.AsSpan().Trim();
-            var firstSpace = span.IndexOfAny(' ', '\t');
-            if (firstSpace <= 0)
-                continue;
-            var rest = span[(firstSpace + 1)..].TrimStart();
-            var secondSpace = rest.IndexOfAny(' ', '\t');
-            if (secondSpace <= 0 || !double.TryParse(rest[..secondSpace], NumberStyles.Float, CultureInfo.InvariantCulture, out var probability))
-                continue;
-
-            var word = span[..firstSpace].ToString();
-            if (probabilities.GetValueOrDefault(word) >= probability)
-                continue;
-            probabilities[word] = probability;
-            dictionary[word] = rest[(secondSpace + 1)..].Trim().ToString();
-        }
-        return dictionary;
     }
 
     /// <summary>A hyphenated word missing from the dictionary is read part by part so each part keeps its stress.</summary>
     public string? Lookup(string word)
     {
-        if (_dictionary.TryGetValue(word, out var phonemes) || !word.Contains('-'))
+        var phonemes = _lexicon.Find(word);
+        if (phonemes is not null || !word.Contains('-'))
             return phonemes;
 
         var parts = word.Split('-', StringSplitOptions.RemoveEmptyEntries);
         return parts.Length > 1
-            ? string.Join(" ", parts.Select(p => _dictionary.GetValueOrDefault(p) ?? VoskPhonemizer.Convert(p)))
+            ? string.Join(" ", parts.Select(p => _lexicon.Find(p) ?? VoskPhonemizer.Convert(p)))
             : null;
     }
 
@@ -169,9 +142,9 @@ public sealed class VoskModel : IDisposable
     /// has a part of several syllables that is not there either.
     /// </summary>
     public bool LacksStress(string word) =>
-        !word.Contains('+') && !_dictionary.ContainsKey(word)
+        !word.Contains('+') && _lexicon.Find(word) is null
         && word.Split('-', StringSplitOptions.RemoveEmptyEntries)
-            .Any(p => !_dictionary.ContainsKey(p) && p.Count(c => "аеёиоуыэюя".Contains(c)) > 1);
+            .Any(p => _lexicon.Find(p) is null && p.Count(c => "аеёиоуыэюя".Contains(c)) > 1);
 
     /// <summary>Synthesizes one phrase into 16-bit samples at <see cref="SampleRate"/>.</summary>
     /// <param name="speechRate">1 is normal; larger is faster.</param>
@@ -271,5 +244,6 @@ public sealed class VoskModel : IDisposable
     {
         _acoustic.Dispose();
         _bert.Dispose();
+        _lexicon.Dispose();
     }
 }
